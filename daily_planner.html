@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>مخطِّط يومي — Daily Planner</title>
+  <style>
+    :root{
+      --bg:#f7f7fb; --panel:#ffffff; --ink:#0f172a; --muted:#6b7280; --brand:#2563eb; --brand-2:#1d4ed8;
+      --ok:#16a34a; --warn:#ea580c; --danger:#dc2626; --line:#e5e7eb; --chip:#eef2ff;
+    }
+    html,body{height:100%;}
+    body{margin:0;background:var(--bg);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,"Noto Naskh Arabic",sans-serif;color:var(--ink);} 
+    .app{display:grid;grid-template-columns:360px 1fr;gap:14px;height:100%;}
+    header.top{grid-column:1/-1;background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;}
+    header .wrap{display:flex;align-items:center;gap:10px;padding:10px 14px;}
+    h1{font-size:18px;margin:0;color:var(--ink);} 
+    .spacer{flex:1}
+    .btn{appearance:none;border:1px solid var(--line);background:#fff;color:var(--ink);padding:8px 10px;border-radius:10px;cursor:pointer;font-size:14px}
+    .btn.primary{background:var(--brand);border-color:var(--brand-2);color:#fff}
+    .btn:disabled{opacity:.5;cursor:not-allowed}
+    input[type=date]{padding:8px;border:1px solid var(--line);border-radius:10px;font-size:14px}
+
+    /* Sidebar */
+    aside{background:var(--panel);border-inline-start:1px solid var(--line);display:flex;flex-direction:column;min-width:300px}
+    .section{padding:12px 12px;border-bottom:1px solid var(--line)}
+    .section h2{margin:0 0 8px;font-size:16px}
+    .tasks .controls{display:flex;gap:8px;margin-bottom:8px}
+    .tasks input, .tasks select{padding:8px;border:1px solid var(--line);border-radius:8px;font-size:14px}
+    .tasks .list{max-height:32vh;overflow:auto;border:1px dashed var(--line);border-radius:10px;padding:6px;background:#fcfcff}
+    .task{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;padding:6px;border-bottom:1px dashed #eee}
+    .task:last-child{border-bottom:none}
+    .task .meta{font-size:12px;color:var(--muted)}
+    .prio{font-size:11px;border-radius:999px;padding:2px 8px;background:var(--chip);color:#3730a3}
+
+    .habits .row{display:flex;gap:8px;flex-wrap:wrap}
+    .chip{border:1px solid var(--line);padding:6px 10px;border-radius:999px;cursor:pointer;background:#fff}
+    .chip.active{background:#dcfce7;border-color:#86efac}
+
+    .notes textarea{width:100%;min-height:140px;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:14px;resize:vertical}
+
+    /* Planner grid */
+    main{background:var(--panel);border:1px solid var(--line);border-radius:12px;margin-inline-end:14px;margin-block:14px;display:flex;flex-direction:column;overflow:hidden}
+    .planner-toolbar{display:flex;gap:8px;align-items:center;padding:10px;border-bottom:1px solid var(--line)}
+    .planner{position:relative;flex:1;display:grid;grid-template-columns:80px 1fr;}
+    .hours{background:#fafafe;border-inline-end:1px solid var(--line);}
+    .hours .h{height:48px;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted);display:flex;align-items:flex-start;justify-content:center;padding-top:2px}
+    .canvas{position:relative;background:#fff}
+    .row{height:24px;border-bottom:1px solid #f0f2f7}
+    .block{position:absolute;background:#e0f2fe;border:1px solid #7dd3fc;color:#0c4a6e;border-radius:8px;padding:6px 8px;font-size:13px;box-shadow:0 1px 0 rgba(0,0,0,.05);cursor:pointer;overflow:hidden}
+    .block .title{font-weight:600}
+    .legend{font-size:12px;color:var(--muted)}
+
+    .dialog-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.25);display:none;align-items:flex-end;justify-content:center}
+    .dialog{background:#fff;width:min(560px,96vw);border-radius:12px 12px 0 0;padding:12px;border:1px solid var(--line)}
+    .dialog header{display:flex;align-items:center;gap:8px}
+    .dialog h3{margin:0;font-size:16px}
+    .dialog .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+    .dialog input, .dialog select, .dialog textarea{padding:8px;border:1px solid var(--line);border-radius:8px;font-size:14px;width:100%}
+    .dialog footer{display:flex;gap:8px;justify-content:flex-start;margin-top:10px}
+
+    /* Timer */
+    .timer{display:flex;align-items:center;gap:8px}
+    .timer .big{font-size:24px;font-weight:700}
+
+    /* Print */
+    @media print{
+      header.top, .planner-toolbar, aside{display:none}
+      .app{grid-template-columns:1fr}
+      main{border:none;margin:0}
+    }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap">
+      <h1>مخطِّط يومي</h1>
+      <div class="spacer"></div>
+      <label class="legend">التاريخ</label>
+      <input type="date" id="datePicker">
+      <button class="btn" id="btnToday">اليوم</button>
+      <button class="btn" id="btnPrint">طباعة</button>
+      <button class="btn" id="btnExportCsv">تصدير CSV</button>
+      <button class="btn" id="btnExportJson">تصدير JSON</button>
+      <button class="btn" id="btnExportIcs">iCal تصدير</button>
+    </div>
+  </header>
+
+  <div class="app">
+    <aside>
+      <div class="section tasks">
+        <h2>المهام</h2>
+        <div class="controls">
+          <input id="taskTitle" placeholder="أضِف مهمة...">
+          <select id="taskPrio">
+            <option value="normal">عادي</option>
+            <option value="important">مهم</option>
+            <option value="urgent">عاجل</option>
+          </select>
+          <button class="btn primary" id="addTask">إضافة</button>
+        </div>
+        <div class="list" id="taskList" aria-live="polite"></div>
+      </div>
+
+      <div class="section habits">
+        <h2>العادات</h2>
+        <div class="row" id="habitRow"></div>
+        <div style="margin-top:8px;display:flex;gap:8px">
+          <input id="newHabit" placeholder="أضِف عادة...">
+          <button class="btn" id="addHabit">إضافة</button>
+        </div>
+      </div>
+
+      <div class="section notes">
+        <h2>ملاحظات</h2>
+        <textarea id="notes" placeholder="أفكار، نقاط للمراجعة، ملخص اليوم..."></textarea>
+      </div>
+
+      <div class="section">
+        <h2>المؤقت (Pomodoro)</h2>
+        <div class="timer">
+          <span class="big" id="timeLabel">25:00</span>
+          <button class="btn" id="startTimer">بدء</button>
+          <button class="btn" id="pauseTimer" disabled>إيقاف مؤقت</button>
+          <button class="btn" id="resetTimer">تصفير</button>
+        </div>
+        <div style="margin-top:8px;display:flex;gap:8px;align-items:center">
+          <label class="legend">دقيقة عمل</label>
+          <input type="number" id="workMin" value="25" min="1" style="width:70px">
+          <label class="legend">استراحة</label>
+          <input type="number" id="breakMin" value="5" min="1" style="width:70px">
+          <label class="legend">تكرار</label>
+          <input type="number" id="cycles" value="4" min="1" style="width:70px">
+        </div>
+      </div>
+    </aside>
+
+    <main>
+      <div class="planner-toolbar">
+        <button class="btn primary" id="newBlock">+ إضافة حجز وقت</button>
+        <span class="legend">انقر على أي حجز لتعديله</span>
+        <div class="spacer"></div>
+        <span class="legend">دقّة الشبكة: 30 دقيقة</span>
+      </div>
+      <div class="planner" id="planner">
+        <div class="hours" id="hours"></div>
+        <div class="canvas" id="canvas" role="region" aria-label="شبكة التخطيط"></div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Dialog -->
+  <div class="dialog-backdrop" id="dlgBg" aria-hidden="true">
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
+      <header>
+        <h3 id="dlgTitle">حجز وقت</h3>
+      </header>
+      <div class="grid">
+        <div>
+          <label class="legend">العنوان</label>
+          <input id="blkTitle" placeholder="مثال: مذاكرة صيدلة">
+        </div>
+        <div>
+          <label class="legend">الفئة</label>
+          <select id="blkCat">
+            <option value="study">مذاكرة</option>
+            <option value="class">محاضرة</option>
+            <option value="lab">مختبر</option>
+            <option value="work">عمل</option>
+            <option value="life">شخصي</option>
+          </select>
+        </div>
+        <div>
+          <label class="legend">من</label>
+          <input type="time" id="blkStart" step="1800" value="09:00">
+        </div>
+        <div>
+          <label class="legend">إلى</label>
+          <input type="time" id="blkEnd" step="1800" value="10:00">
+        </div>
+        <div style="grid-column:1/-1">
+          <label class="legend">ملاحظات</label>
+          <textarea id="blkNotes" rows="3" placeholder="تفاصيل مختصرة..."></textarea>
+        </div>
+      </div>
+      <footer>
+        <button class="btn primary" id="saveBlock">حفظ</button>
+        <button class="btn" id="deleteBlock">حذف</button>
+        <button class="btn" id="closeDlg">إغلاق</button>
+      </footer>
+    </div>
+  </div>
+
+<script>
+(function(){
+  const $ = s=>document.querySelector(s);
+  const $$ = s=>Array.from(document.querySelectorAll(s));
+
+  // ===== Date handling =====
+  const dp = $('#datePicker');
+  const today = new Date();
+  dp.valueAsDate = today;
+  $('#btnToday').onclick = ()=>{ dp.valueAsDate = new Date(); loadDay(); };
+
+  $('#btnPrint').onclick = ()=>window.print();
+
+  $('#btnExportJson').onclick = ()=>{
+    const data = dayState();
+    downloadText(JSON.stringify(data, null, 2), `planner_${dp.value}.json`, 'application/json');
+  };
+
+  $('#btnExportCsv').onclick = ()=>{
+    const {blocks,tasks} = dayState();
+    const rows = [
+      ['Type','Title','Start','End','Category','Notes'],
+      ...blocks.map(b=>['Block',b.title, b.start, b.end, b.cat, (b.notes||'').replace(/\n/g,' ')]),
+      ['Type','Title','Priority','Done','Due'],
+      ...tasks.map(t=>['Task',t.title, t.prio, t.done?'yes':'no', t.due||''])
+    ];
+    const csv = rows.map(r=>r.map(cell=>`"${String(cell).replace(/"/g,'""')}"`).join(',')).join('\n');
+    downloadText(csv, `planner_${dp.value}.csv`, 'text/csv');
+  };
+
+  $('#btnExportIcs').onclick = ()=>{
+    const {blocks} = dayState();
+    const dt = new Date(dp.value+'T00:00:00');
+    const pad = n=>String(n).padStart(2,'0');
+    const ymd = dt.getFullYear()+pad(dt.getMonth()+1)+pad(dt.getDate());
+    let ics = 'BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//Daily Planner//AR//EN\nCALSCALE:GREGORIAN\nMETHOD:PUBLISH\n';
+    blocks.forEach((b,i)=>{
+      const [sh,sm] = b.start.split(':').map(Number);
+      const [eh,em] = b.end.split(':').map(Number);
+      const DTSTART = `${ymd}T${pad(sh)}${pad(sm)}00`;
+      const DTEND  = `${ymd}T${pad(eh)}${pad(em)}00`;
+      const uid = `${ymd}-${i}@dailyplanner`;
+      ics += 'BEGIN:VEVENT\n';
+      ics += `UID:${uid}\n`;
+      ics += `SUMMARY:${escapeICS(b.title)}\n`;
+      ics += `DTSTART:${DTSTART}\n`;
+      ics += `DTEND:${DTEND}\n`;
+      if (b.notes) ics += `DESCRIPTION:${escapeICS(b.notes)}\n`;
+      ics += 'END:VEVENT\n';
+    });
+    ics += 'END:VCALENDAR';
+    downloadText(ics, `planner_${dp.value}.ics`, 'text/calendar');
+  };
+
+  function escapeICS(s){
+    return String(s).replace(/\\/g,'\\\\').replace(/\n/g,'\\n').replace(/,/g,'\\,').replace(/;/g,'\\;');
+  }
+
+  function downloadText(text, name, mime){
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], {type:mime}));
+    a.download = name; a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href), 5000);
+  }
+
+  // ===== Hours grid =====
+  const hoursEl = $('#hours');
+  const canvas = $('#canvas');
+  const startHour = 5, endHour = 23; // inclusive end marker
+  const slotMin = 30; // minutes per row
+  const rowsPerHour = 60/slotMin; // 2
+  const totalRows = (endHour - startHour) * rowsPerHour;
+
+  function buildGrid(){
+    hoursEl.innerHTML = '';
+    canvas.innerHTML = '';
+    for(let h=startHour; h<endHour; h++){
+      const lab = document.createElement('div');
+      lab.className='h';
+      const h12 = ((h+11)%12)+1;
+      const ampm = h<12? 'ص': 'م';
+      lab.textContent = `${h12}:00 ${ampm}`;
+      lab.style.height = (rowsPerHour*24)+'px';
+      hoursEl.appendChild(lab);
+      for(let r=0;r<rowsPerHour;r++){
+        const row = document.createElement('div');
+        row.className='row';
+        canvas.appendChild(row);
+      }
+    }
+  }
+  buildGrid();
+
+  // ===== Data store =====
+  function key(){ return 'planner:'+dp.value; }
+  function load(){ try{return JSON.parse(localStorage.getItem(key()))||{blocks:[],tasks:[],habits:[],notes:''}}catch(e){return {blocks:[],tasks:[],habits:[],notes:''}} }
+  function save(data){ localStorage.setItem(key(), JSON.stringify(data)); }
+  function dayState(){ return {blocks:blocks.slice(), tasks:tasks.slice(), habits:habits.slice(), notes:$('#notes').value}; }
+
+  let blocks=[], tasks=[], habits=[];
+
+  function loadDay(){
+    const d = load();
+    blocks = d.blocks||[]; tasks = d.tasks||[]; habits = d.habits||[];
+    $('#notes').value = d.notes||'';
+    renderBlocks(); renderTasks(); renderHabits();
+  }
+  dp.addEventListener('change', loadDay);
+
+  // ===== Blocks (time reservations) =====
+  const dlgBg = $('#dlgBg');
+  const dlg = {
+    editIndex: null,
+    show(b){
+      dlgBg.style.display='flex';
+      $('#blkTitle').value = b?.title||'';
+      $('#blkCat').value   = b?.cat||'study';
+      $('#blkStart').value = b?.start||'09:00';
+      $('#blkEnd').value   = b?.end||'10:00';
+      $('#blkNotes').value = b?.notes||'';
+      this.editIndex = (typeof b?.index==='number')? b.index : null;
+      $('#deleteBlock').style.display = this.editIndex===null ? 'none':'inline-block';
+      setTimeout(()=>$('#blkTitle').focus(), 50);
+    },
+    hide(){ dlgBg.style.display='none'; }
+  };
+  $('#closeDlg').onclick = ()=>dlg.hide();
+  $('#deleteBlock').onclick = ()=>{
+    if(dlg.editIndex!==null){ blocks.splice(dlg.editIndex,1); persistAndRender(); dlg.hide(); }
+  };
+
+  function clampTime(t){
+    // t as "HH:MM"
+    const [H,M] = t.split(':').map(Number);
+    const mm = Math.max(startHour*60, Math.min(endHour*60, H*60+M));
+    const snapped = Math.round(mm/slotMin)*slotMin; // snap to grid
+    const h = Math.floor(snapped/60), m = snapped%60;
+    return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`;
+  }
+
+  function toRow(t){ const [H,M]=t.split(':').map(Number); return (H*60+M - startHour*60)/slotMin; }
+  function diffMin(a,b){ const [ah,am]=a.split(':').map(Number), [bh,bm]=b.split(':').map(Number); return (bh*60+bm)-(ah*60+am); }
+
+  function renderBlocks(){
+    // remove old blocks
+    $$('.block').forEach(n=>n.remove());
+    const w = canvas.clientWidth; // not used for width calc now
+    blocks.forEach((b, i)=>{
+      const top = toRow(b.start)*24; // 24px per row
+      const height = Math.max(24, (diffMin(b.start,b.end)/slotMin)*24);
+      const el = document.createElement('div');
+      el.className='block';
+      el.style.top = top+'px';
+      el.style.left = '8px';
+      el.style.right = '8px';
+      el.style.height = height+'px';
+      el.style.background = catBg(b.cat);
+      el.style.borderColor = catBorder(b.cat);
+      el.innerHTML = `<div class="title">${escapeHtml(b.title||'بدون عنوان')}</div>
+                      <div class="legend">${b.start} – ${b.end}</div>`;
+      el.onclick = ()=> dlg.show({...b, index:i});
+      canvas.appendChild(el);
+    });
+  }
+
+  function catBg(cat){
+    switch(cat){
+      case 'class': return '#fee2e2';
+      case 'lab': return '#fde68a';
+      case 'work': return '#ddd6fe';
+      case 'life': return '#dcfce7';
+      default: return '#e0f2fe'; // study
+    }
+  }
+  function catBorder(cat){
+    switch(cat){
+      case 'class': return '#fca5a5';
+      case 'lab': return '#facc15';
+      case 'work': return '#a78bfa';
+      case 'life': return '#86efac';
+      default: return '#7dd3fc';
+    }
+  }
+
+  function persistAndRender(){ save(dayState()); renderBlocks(); renderTasks(); renderHabits(); }
+
+  $('#newBlock').onclick = ()=>{
+    // Create a suggested slot next half hour
+    const now = new Date();
+    const t = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), now.getMinutes());
+    t.setMinutes( t.getMinutes() + (slotMin - (t.getMinutes()%slotMin)) );
+    let sh = `${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}`;
+    let ehMin = t.getMinutes()+slotMin; let ehHr = t.getHours();
+    if(ehMin>=60){ehMin-=60;ehHr+=1}
+    let eh = `${String(ehHr).padStart(2,'0')}:${String(ehMin).padStart(2,'0')}`;
+    dlg.show({title:'',cat:'study',start:clampTime(sh),end:clampTime(eh),notes:''});
+  };
+
+  $('#saveBlock').onclick = ()=>{
+    let b = {
+      title: $('#blkTitle').value.trim()||'بدون عنوان',
+      cat: $('#blkCat').value,
+      start: clampTime($('#blkStart').value),
+      end: clampTime($('#blkEnd').value),
+      notes: $('#blkNotes').value.trim()
+    };
+    // Ensure end > start
+    if(diffMin(b.start,b.end)<=0){
+      const d = new Date('2000-01-01T'+b.start+':00'); d.setMinutes(d.getMinutes()+slotMin);
+      b.end = `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+    }
+    if(dlg.editIndex===null) blocks.push(b); else blocks[dlg.editIndex]=b;
+    dlg.hide(); persistAndRender();
+  };
+
+  // ===== Tasks =====
+  $('#addTask').onclick = ()=>{
+    const title = $('#taskTitle').value.trim(); if(!title) return;
+    tasks.push({title, prio: $('#taskPrio').value, done:false, due:''});
+    $('#taskTitle').value=''; persistAndRender();
+  };
+
+  function renderTasks(){
+    const list = $('#taskList'); list.innerHTML='';
+    tasks.forEach((t,i)=>{
+      const row = document.createElement('div');
+      row.className='task';
+      row.innerHTML = `
+        <input type="checkbox" ${t.done?'checked':''} aria-label="إنجاز المهمة">
+        <div>
+          <div>${escapeHtml(t.title)}</div>
+          <div class="meta"><span class="prio">${prioLabel(t.prio)}</span>${t.due? ' • موعد: '+t.due : ''}</div>
+        </div>
+        <div>
+          <button class="btn" aria-label="تعديل" data-act="edit">حرر</button>
+          <button class="btn" aria-label="حذف" data-act="del">حذف</button>
+        </div>`;
+      const [chk] = row.getElementsByTagName('input');
+      chk.onchange = ()=>{ t.done = chk.checked; persistAndRender(); };
+      row.querySelector('[data-act="del"]').onclick = ()=>{ tasks.splice(i,1); persistAndRender(); };
+      row.querySelector('[data-act="edit"]').onclick = ()=> editTask(i);
+      list.appendChild(row);
+    });
+  }
+
+  function editTask(i){
+    const t = tasks[i];
+    const title = prompt('عدّل عنوان المهمة', t.title);
+    if(title===null) return; t.title = title.trim()||t.title;
+    const pr = prompt('الأولوية (urgent / important / normal)', t.prio) || t.prio; t.prio = (['urgent','important','normal'].includes(pr)? pr: t.prio);
+    const due = prompt('موعد (اختياري بصيغة HH:MM)', t.due||''); t.due = due || '';
+    persistAndRender();
+  }
+
+  function prioLabel(p){
+    if(p==='urgent') return 'عاجل';
+    if(p==='important') return 'مهم';
+    return 'عادي';
+  }
+
+  // ===== Habits =====
+  const defaultHabits = ['شرب الماء','رياضة','قراءة','مراجعة الدروس'];
+  function ensureHabits(){ if(!habits || habits.length===0){ habits = defaultHabits.map(n=>({name:n,done:false})); } }
+  $('#addHabit').onclick = ()=>{
+    const name = $('#newHabit').value.trim(); if(!name) return; habits.push({name,done:false}); $('#newHabit').value=''; persistAndRender();
+  };
+  function renderHabits(){ ensureHabits(); const row=$('#habitRow'); row.innerHTML='';
+    habits.forEach((h,i)=>{
+      const el = document.createElement('button'); el.type='button'; el.className='chip'+(h.done?' active':''); el.textContent = h.name;
+      el.onclick = ()=>{ h.done=!h.done; persistAndRender(); };
+      el.oncontextmenu = (e)=>{ e.preventDefault(); if(confirm('حذف هذه العادة؟')){ habits.splice(i,1); persistAndRender(); } };
+      row.appendChild(el);
+    });
+  }
+
+  // ===== Notes =====
+  $('#notes').addEventListener('input', ()=>{ save(dayState()); });
+
+  // ===== Timer =====
+  let timer=null, left=25*60, phase='work', cycle=1;
+  function syncTimerUI(){ $('#timeLabel').textContent = fmt(left); $('#pauseTimer').disabled = !timer; }
+  function fmt(s){ const m=Math.floor(s/60), ss=s%60; return `${String(m).padStart(2,'0')}:${String(ss).padStart(2,'0')}` }
+  function setDurations(){
+    const w = Math.max(1, parseInt($('#workMin').value||25));
+    const b = Math.max(1, parseInt($('#breakMin').value||5));
+    left = (phase==='work'? w : b)*60; syncTimerUI();
+  }
+  $('#workMin').onchange = setDurations; $('#breakMin').onchange = setDurations; $('#cycles').onchange = ()=>{};
+  $('#startTimer').onclick = ()=>{
+    if(timer) return; // already running
+    if(left<=0) setDurations();
+    timer = setInterval(()=>{
+      left--; syncTimerUI();
+      if(left<=0){
+        clearInterval(timer); timer=null;
+        if(phase==='work'){
+          phase='break'; setDurations(); alert('حان وقت الاستراحة!');
+        }else{
+          phase='work'; setDurations();
+          cycle++; if(cycle>parseInt($('#cycles').value||4)) cycle=1;
+          alert('لنعد إلى العمل!');
+        }
+      }
+    },1000);
+    syncTimerUI();
+  };
+  $('#pauseTimer').onclick = ()=>{ if(timer){ clearInterval(timer); timer=null; } syncTimerUI(); };
+  $('#resetTimer').onclick = ()=>{ phase='work'; setDurations(); if(timer){clearInterval(timer); timer=null;} syncTimerUI(); };
+  setDurations();
+
+  function escapeHtml(s){ return String(s).replace(/[&<>"']/g, m=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[m])); }
+
+  // ===== Init =====
+  loadDay();
+
+  // Resize re-render to keep block right edges nice
+  window.addEventListener('resize', renderBlocks);
+
+})();
+</script>
+</body>
+</html>
